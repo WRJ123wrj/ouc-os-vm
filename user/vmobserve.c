@@ -1,4 +1,5 @@
 #include "kernel/types.h"
+#include "kernel/riscv.h"
 #include "user/user.h"
 
 int global_var = 123;
@@ -9,9 +10,11 @@ main(void)
   int local_var = 456;
 
   printf("\n===OUC===c1: address analysis ===\n");
-  printf("TODO: <vmobserve.c> fix address analysis\n");
-  // TODO: c1-1: address analysis:VA\VPN[2]\VPN[1]\VPN[0]\offset
-  printf("stack address : 0x%lx\n", (uint64)&local_var);
+  uint64 va = (uint64)&local_var;
+  printf("stack address : 0x%lx\n", va);
+  for(int level = 2; level >= 0; level--)
+    printf("VPN[%d]        : %d\n", level, (int)PX(level, va));
+  printf("offset        : 0x%lx\n", va & (PGSIZE - 1));
 
   printf("\n===OUC===c1: address analysis Done ===\n");
 

@@ -120,10 +120,23 @@ sys_vmprint(void)
   return 0;
 }
 
-// TODO: print pte\pa pages\offset\PA for the given virtual address.
+// Report the current caller's user mapping without changing the page table.
 uint64
 sys_vmlookup(void)
 {
-    //struct proc *p = myproc(); 
-    return 0;
+  uint64 va;
+  argaddr(0, &va);
+  pte_t pte = vmlookup(myproc()->pagetable, va);
+  if(pte == 0){
+    printf("VA 0x%lx: not mapped\n", va);
+    return -1;
+  }
+  uint64 page = PTE2PA(pte);
+  uint64 off = va & (PGSIZE - 1);
+  printf("VA          : 0x%lx\n", va);
+  printf("PTE         : 0x%lx\n", pte);
+  printf("PA page     : 0x%lx\n", page);
+  printf("offset      : 0x%lx\n", off);
+  printf("PA          : 0x%lx\n", page + off);
+  return 0;
 }

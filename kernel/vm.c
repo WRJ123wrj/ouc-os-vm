@@ -347,12 +347,12 @@ copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
 
   while(len > 0){
     va0 = PGROUNDDOWN(dstva);
-    if(va0 >= MAXVA)
+    if(va0 >= USYSCALL)
       return -1;
   
     pa0 = walkaddr(pagetable, va0);
     if(pa0 == 0) {
-      if((pa0 = vmfault(pagetable, va0, 0)) == 0) {
+      if((pa0 = vmfault(pagetable, dstva, 0)) == 0) {
         return -1;
       }
     }
@@ -384,9 +384,12 @@ copyin(pagetable_t pagetable, char *dst, uint64 srcva, uint64 len)
 
   while(len > 0){
     va0 = PGROUNDDOWN(srcva);
+    // Reserved mappings (including the PID page) are not ordinary I/O buffers.
+    if(va0 >= USYSCALL)
+      return -1;
     pa0 = walkaddr(pagetable, va0);
     if(pa0 == 0) {
-      if((pa0 = vmfault(pagetable, va0, 0)) == 0) {
+      if((pa0 = vmfault(pagetable, srcva, 1)) == 0) {
         return -1;
       }
     }
@@ -452,8 +455,28 @@ copyinstr(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max)
 uint64
 vmfault(pagetable_t pagetable, uint64 va, int read)
 {
-  // TODO(C2): implement lazy allocation on page fault.
-  return 0;
+  struct proc *p = myproc();
+  // Check the original byte address, not the rounded page base.
+  if(pagetable != p->pagetable || va >= p->sz || va >= USYSCALL)
+    return 0;
+
+  uint64 base = PGROUNDDOWN(va);
+  // A present mapping may be a guard page or a read-only page.
+  if(ismapped(pagetable, base))
+    return 0;
+
+  char *mem = kalloc();
+  if(mem == 0)
+    return 0;
+  memset(mem, 0, PGSIZE);
+
+  // Both load and store faults on anonymous heap pages need RW, never X.
+  (void)read;
+  if(mappages(pagetable, base, PGSIZE, (uint64)mem, PTE_U | PTE_R | PTE_W) < 0){
+    kfree(mem);
+    return 0;
+  }
+  return (uint64)mem;
 }
 
 int
